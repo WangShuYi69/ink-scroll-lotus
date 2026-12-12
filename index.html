@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>水墨画卷 · 步步生莲</title>
+    <link rel="stylesheet" href="./src/styles/main.css" />
+  </head>
+  <body>
+    <!-- Full-bleed interactive Xuan rice paper canvas -->
+    <canvas id="scroll-canvas" aria-label="水墨画卷步步生莲互动宣纸"></canvas>
+
+    <!-- Poetic whisper toast / active gesture badge (top-left) -->
+    <div id="whisper-badge" class="whisper-badge hidden" role="status" aria-live="polite">
+      <span class="whisper-dot" aria-hidden="true"></span>
+      <div class="whisper-text">
+        <span id="whisper-title" class="whisper-title">静候入画</span>
+        <span id="whisper-sub" class="whisper-sub">单指绘墨 · 张掌生莲 · 挥手清风</span>
+      </div>
+    </div>
+
+    <!-- Subtle antique-framed mirrored camera preview (bottom-left) -->
+    <aside id="camera-frame" class="camera-frame hidden" aria-label="手势预览窗">
+      <div class="camera-viewport">
+        <video id="gesture-video" playsinline muted autoplay></video>
+        <canvas id="gesture-overlay" width="320" height="240"></canvas>
+      </div>
+      <div class="camera-footer">
+        <span id="camera-status" class="camera-status">手势感知中</span>
+        <button id="btn-close-camera" class="camera-close" type="button" title="关闭手势镜">关</button>
+      </div>
+    </aside>
+
+    <!-- Minimalist bottom floating calligraphy dock -->
+    <nav id="control-dock" class="control-dock hidden" aria-label="画卷工具栏">
+      <!-- Mouse / touch interaction mode -->
+      <div class="dock-group" role="group" aria-label="交互模式">
+        <button id="mode-smart" class="dock-btn active" type="button" title="拖动滑行绘墨，轻点处绽放荷花">
+          <span class="btn-glyph">笔</span>
+          <span class="btn-label">墨莲</span>
+        </button>
+        <button id="mode-lotus" class="dock-btn" type="button" title="轻点或慢滑皆步步生莲">
+          <span class="btn-glyph">莲</span>
+          <span class="btn-label">步莲</span>
+        </button>
+      </div>
+
+      <span class="dock-divider" aria-hidden="true"></span>
+
+      <!-- Ink density presets (焦 / 润 / 淡) -->
+      <div class="dock-group ink-group" role="group" aria-label="墨色浓淡">
+        <button class="ink-dot-btn" data-ink="deep" type="button" title="焦墨">
+          <span class="ink-dot ink-deep"></span>
+          <span class="ink-name">焦</span>
+        </button>
+        <button class="ink-dot-btn active" data-ink="balanced" type="button" title="润墨">
+          <span class="ink-dot ink-balanced"></span>
+          <span class="ink-name">润</span>
+        </button>
+        <button class="ink-dot-btn" data-ink="mist" type="button" title="淡烟">
+          <span class="ink-dot ink-mist"></span>
+          <span class="ink-name">淡</span>
+        </button>
+      </div>
+
+      <span class="dock-divider" aria-hidden="true"></span>
+
+      <!-- Poetic actions -->
+      <div class="dock-group" role="group" aria-label="画卷操作">
+        <button id="btn-wind" class="dock-btn" type="button" title="一阵清风吹散重画 (Space)">
+          <span class="btn-glyph">风</span>
+          <span class="btn-label">清风</span>
+        </button>
+        <button id="btn-save" class="dock-btn" type="button" title="保存当前水墨画卷为高清图片 (S)">
+          <span class="btn-glyph">藏</span>
+          <span class="btn-label">留画</span>
+        </button>
+        <button id="btn-decor" class="dock-btn active" type="button" title="显隐远山落款与朱砂小印">
+          <span class="btn-glyph">印</span>
+          <span class="btn-label">落款</span>
+        </button>
+        <button id="btn-camera" class="dock-btn" type="button" title="开启或关闭摄像头手势互动">
+          <span class="btn-glyph">手</span>
+          <span class="btn-label">手势</span>
+        </button>
+        <button id="btn-audio" class="dock-btn active" type="button" title="开关古琴水滴意境雅乐 (M)">
+          <span class="btn-glyph">琴</span>
+          <span class="btn-label">雅乐</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Quiet hint toggle to reveal dock when hidden (press H) -->
+    <button id="btn-show-dock" class="show-dock-pill hidden" type="button" title="唤出画卷工具栏 (H)">展具</button>
+
+    <!-- Opening poetic scroll veil (展卷入画) -->
+    <section id="intro-overlay" class="intro-overlay" aria-label="展卷入画引导">
+      <div class="intro-card">
+        <div class="intro-header">
+          <div class="intro-title-wrap">
+            <h1 class="intro-title">步步生莲</h1>
+            <span class="intro-seal" aria-hidden="true">水墨</span>
+          </div>
+          <p class="intro-subtitle">温润生宣 · 淡墨青绿 · 一念清风</p>
+        </div>
+
+        <ul class="intro-gestures">
+          <li>
+            <span class="g-tag">单指滑动</span>
+            <span class="g-desc">宛如悬腕执笔，慢积浓墨渗化、疾扫飞白成锋</span>
+          </li>
+          <li>
+            <span class="g-tag">张掌轻按</span>
+            <span class="g-desc">池面水波荡漾，青绿荷叶舒展、胭脂莲开惊鸟</span>
+          </li>
+          <li>
+            <span class="g-tag">拂袖轻挥</span>
+            <span class="g-desc">顺势卷起清风，墨韵化烟、落英旋舞归于素白</span>
+          </li>
+        </ul>
+
+        <div class="intro-actions">
+          <button id="btn-enter-gesture" class="intro-btn intro-btn-primary" type="button">
+            开启手势展卷
+          </button>
+          <button id="btn-enter-touch" class="intro-btn intro-btn-secondary" type="button">
+            轻触鼠标直接作画
+          </button>
+        </div>
+
+        <p class="intro-footnote">鼠标拖动绘墨 · 轻点处生莲 · 随时切换手势或保存高清画卷</p>
+      </div>
+    </section>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

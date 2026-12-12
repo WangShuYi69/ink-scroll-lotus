@@ -1,0 +1,548 @@
+:root {
+  --xuan-bg: #f4efe5;
+  --xuan-glass: rgba(248, 244, 236, 0.82);
+  --xuan-glass-strong: rgba(248, 244, 236, 0.94);
+  --ink-deep: #242726;
+  --ink-mid: #4a4f4c;
+  --ink-soft: #757973;
+  --ink-line: rgba(46, 52, 48, 0.14);
+  --ink-line-strong: rgba(46, 52, 48, 0.28);
+  --cinnabar: #b9362b;
+  --cinnabar-soft: rgba(185, 54, 43, 0.12);
+  --celadon: #5b7b69;
+  --font-serif: "STKaiti", "Kaiti SC", "KaiTi", "FangSong", "Songti SC", "Noto Serif SC", Georgia, serif;
+  --font-body: "Songti SC", "STSong", "FangSong", "Noto Serif SC", "PingFang SC", "Microsoft YaHei", serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--xuan-bg);
+  color: var(--ink-deep);
+  font-family: var(--font-body);
+  user-select: none;
+  touch-action: none;
+}
+
+#scroll-canvas {
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  cursor: crosshair;
+}
+
+.hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* --- Opening Poetic Scroll Curtain (展卷入画) --- */
+.intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(248, 244, 236, 0.84) 0%,
+    rgba(238, 230, 215, 0.92) 100%
+  );
+  backdrop-filter: blur(5px);
+  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.intro-card {
+  position: relative;
+  max-width: 520px;
+  width: 100%;
+  padding: 40px 38px 34px;
+  background: rgba(250, 247, 240, 0.88);
+  border: 1px solid rgba(90, 82, 68, 0.22);
+  box-shadow:
+    0 24px 64px rgba(42, 38, 30, 0.08),
+    inset 0 0 0 5px rgba(250, 247, 240, 0.72),
+    inset 0 0 0 6px rgba(90, 82, 68, 0.1);
+  border-radius: 4px;
+  text-align: center;
+}
+
+.intro-header {
+  margin-bottom: 26px;
+}
+
+.intro-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 10px;
+}
+
+.intro-title {
+  font-family: var(--font-serif);
+  font-size: clamp(2.1rem, 5vw, 2.75rem);
+  font-weight: 400;
+  letter-spacing: 0.26em;
+  text-indent: 0.26em;
+  color: var(--ink-deep);
+}
+
+.intro-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 2px;
+  border-radius: 3px;
+  background: var(--cinnabar);
+  color: #f9f5ec;
+  font-family: var(--font-serif);
+  font-size: 12px;
+  line-height: 1.05;
+  letter-spacing: 0.05em;
+  writing-mode: vertical-rl;
+  box-shadow: 0 2px 6px rgba(185, 54, 43, 0.25);
+  transform: rotate(-3deg);
+}
+
+.intro-subtitle {
+  font-size: 0.94rem;
+  letter-spacing: 0.22em;
+  color: var(--ink-soft);
+}
+
+.intro-gestures {
+  list-style: none;
+  text-align: left;
+  margin: 0 auto 28px;
+  padding: 18px 20px;
+  background: rgba(242, 236, 224, 0.52);
+  border-top: 1px solid var(--ink-line);
+  border-bottom: 1px solid var(--ink-line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.intro-gestures li {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.g-tag {
+  flex-shrink: 0;
+  font-family: var(--font-serif);
+  font-size: 0.96rem;
+  letter-spacing: 0.1em;
+  color: var(--ink-deep);
+  padding: 1px 8px;
+  border: 1px solid rgba(74, 79, 76, 0.22);
+  border-radius: 2px;
+  background: rgba(252, 249, 242, 0.72);
+}
+
+.g-desc {
+  color: var(--ink-mid);
+  font-size: 0.88rem;
+}
+
+.intro-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.intro-btn {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  letter-spacing: 0.16em;
+  padding: 11px 24px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: all 0.28s ease;
+}
+
+.intro-btn-primary {
+  background: var(--ink-deep);
+  color: #f8f4ec;
+  border: 1px solid var(--ink-deep);
+  box-shadow: 0 6px 18px rgba(36, 39, 38, 0.16);
+}
+
+.intro-btn-primary:hover {
+  background: #333a37;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(36, 39, 38, 0.2);
+}
+
+.intro-btn-secondary {
+  background: rgba(252, 249, 242, 0.8);
+  color: var(--ink-deep);
+  border: 1px solid rgba(56, 62, 58, 0.34);
+}
+
+.intro-btn-secondary:hover {
+  background: #fdfbf6;
+  border-color: var(--ink-deep);
+  transform: translateY(-1px);
+}
+
+.intro-footnote {
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+
+/* --- Top-left Gesture / Poetic Whisper Badge --- */
+.whisper-badge {
+  position: fixed;
+  top: 26px;
+  left: 28px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px 8px 13px;
+  background: var(--xuan-glass);
+  border: 1px solid var(--ink-line);
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 22px rgba(48, 42, 32, 0.06);
+  transition: opacity 0.4s ease, transform 0.35s ease;
+}
+
+.whisper-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--celadon);
+  box-shadow: 0 0 0 3px rgba(91, 123, 105, 0.16);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.whisper-badge.is-cinnabar .whisper-dot {
+  background: var(--cinnabar);
+  box-shadow: 0 0 0 3px rgba(185, 54, 43, 0.16);
+}
+
+.whisper-text {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+
+.whisper-title {
+  font-family: var(--font-serif);
+  font-size: 0.94rem;
+  letter-spacing: 0.12em;
+  color: var(--ink-deep);
+}
+
+.whisper-sub {
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+
+/* --- Bottom-left Antique Ink Camera Preview --- */
+.camera-frame {
+  position: fixed;
+  left: 28px;
+  bottom: 26px;
+  z-index: 22;
+  width: 168px;
+  background: var(--xuan-glass-strong);
+  border: 1px solid rgba(74, 72, 64, 0.24);
+  border-radius: 4px;
+  padding: 5px;
+  box-shadow: 0 12px 32px rgba(42, 38, 30, 0.12);
+  backdrop-filter: blur(8px);
+  transition: opacity 0.4s ease, transform 0.35s ease;
+}
+
+.camera-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #2b2d2a;
+}
+
+#gesture-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  /* Desaturate softly into warm antique ink-wash tone so it blends with rice paper */
+  filter: sepia(0.24) saturate(0.62) contrast(0.96) brightness(0.95);
+}
+
+#gesture-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.camera-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 4px 1px;
+}
+
+.camera-status {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-mid);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.camera-close {
+  border: 1px solid var(--ink-line-strong);
+  background: transparent;
+  color: var(--ink-mid);
+  font-family: var(--font-serif);
+  font-size: 0.72rem;
+  width: 20px;
+  height: 20px;
+  line-height: 18px;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.camera-close:hover {
+  border-color: var(--cinnabar);
+  color: var(--cinnabar);
+}
+
+/* --- Bottom-center Minimalist Calligraphy Control Dock --- */
+.control-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--xuan-glass);
+  border: 1px solid var(--ink-line);
+  border-radius: 999px;
+  backdrop-filter: blur(10px);
+  box-shadow:
+    0 10px 30px rgba(42, 36, 26, 0.08),
+    inset 0 1px 0 rgba(255, 253, 248, 0.7);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+  max-width: calc(100vw - 24px);
+}
+
+.control-dock.is-drawing {
+  opacity: 0.34;
+}
+
+.control-dock:hover {
+  opacity: 1 !important;
+}
+
+.dock-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dock-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--ink-line);
+  margin: 0 2px;
+}
+
+.dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-mid);
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: all 0.22s ease;
+  white-space: nowrap;
+}
+
+.dock-btn .btn-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-family: var(--font-serif);
+  font-size: 0.8rem;
+  border: 1px solid rgba(74, 79, 76, 0.22);
+  color: var(--ink-deep);
+  transition: all 0.22s ease;
+}
+
+.dock-btn:hover {
+  background: rgba(54, 60, 56, 0.06);
+  color: var(--ink-deep);
+}
+
+.dock-btn.active {
+  background: rgba(46, 52, 48, 0.09);
+  border-color: rgba(46, 52, 48, 0.16);
+  color: var(--ink-deep);
+}
+
+.dock-btn.active .btn-glyph {
+  background: var(--ink-deep);
+  border-color: var(--ink-deep);
+  color: #f8f4ec;
+}
+
+#btn-camera.active .btn-glyph,
+#btn-decor.active .btn-glyph {
+  background: var(--cinnabar);
+  border-color: var(--cinnabar);
+  color: #fbf7f0;
+}
+
+/* Ink tone dots (焦 / 润 / 淡) */
+.ink-dot-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-serif);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.ink-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid rgba(36, 39, 38, 0.22);
+}
+
+.ink-deep {
+  background: #1b1e1d;
+}
+
+.ink-balanced {
+  background: #464e4c;
+}
+
+.ink-mist {
+  background: #8e9895;
+}
+
+.ink-dot-btn:hover {
+  color: var(--ink-deep);
+  background: rgba(54, 60, 56, 0.05);
+}
+
+.ink-dot-btn.active {
+  border-color: rgba(46, 52, 48, 0.22);
+  background: rgba(252, 249, 242, 0.82);
+  color: var(--ink-deep);
+}
+
+.show-dock-pill {
+  position: fixed;
+  right: 26px;
+  bottom: 24px;
+  z-index: 25;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--ink-line);
+  background: var(--xuan-glass);
+  color: var(--ink-mid);
+  font-family: var(--font-serif);
+  font-size: 0.82rem;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: opacity 0.3s ease;
+}
+
+.show-dock-pill:hover {
+  color: var(--ink-deep);
+  border-color: var(--ink-line-strong);
+}
+
+@media (max-width: 780px) {
+  .control-dock {
+    padding: 6px 8px;
+    gap: 4px;
+    bottom: 14px;
+  }
+
+  .dock-btn {
+    padding: 5px 7px;
+  }
+
+  .dock-btn .btn-label,
+  .ink-name {
+    display: none;
+  }
+
+  .whisper-badge {
+    top: 14px;
+    left: 14px;
+    padding: 6px 12px;
+  }
+
+  .whisper-sub {
+    display: none;
+  }
+
+  .camera-frame {
+    width: 124px;
+    left: 14px;
+    bottom: 72px;
+  }
+
+  .intro-card {
+    padding: 28px 22px 24px;
+  }
+}
