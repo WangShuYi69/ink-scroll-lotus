@@ -10,6 +10,11 @@ export class BirdSystem {
     this.birds = [];
     this.width = 1280;
     this.height = 720;
+    this.theme = 'day';
+  }
+
+  setTheme(theme) {
+    this.theme = theme === 'night' ? 'night' : 'day';
   }
 
   resize(width, height) {
@@ -179,10 +184,15 @@ export class BirdSystem {
       const rawFlap = Math.sin(flapCycle) + 0.22 * Math.sin(flapCycle * 2);
       const wingLift = rawFlap * glideMod;
 
-      // Lighten ink color slightly as bird enters distant mist
-      const inkTone = Math.round(28 + t * 54);
-      const inkColor = `rgba(${inkTone}, ${inkTone + 4}, ${inkTone + 3}, ${alpha})`;
-      const tipColor = `rgba(${inkTone + 22}, ${inkTone + 26}, ${inkTone + 24}, ${alpha * 0.58})`;
+      // Lighten ink color as bird enters distant mist; pale moonlight silver in Night mode!
+      const isNight = this.theme === 'night';
+      const inkTone = isNight ? Math.round(224 - t * 44) : Math.round(28 + t * 54);
+      const inkColor = isNight
+        ? `rgba(${inkTone}, ${inkTone + 10}, ${inkTone + 12}, ${alpha})`
+        : `rgba(${inkTone}, ${inkTone + 4}, ${inkTone + 3}, ${alpha})`;
+      const tipColor = isNight
+        ? `rgba(${inkTone - 16}, ${inkTone}, ${inkTone + 8}, ${alpha * 0.58})`
+        : `rgba(${inkTone + 22}, ${inkTone + 26}, ${inkTone + 24}, ${alpha * 0.58})`;
 
       ctx.save();
       ctx.translate(pos.x, pos.y);

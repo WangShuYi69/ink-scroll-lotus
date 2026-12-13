@@ -1,10 +1,11 @@
 /**
  * InkGestureEngine.js
- * Lightweight, accurate MediaPipe HandLandmarker engine tailored specifically for
- * 《水墨画卷 · 步步生莲》:
- * 1. 单指滑动 (POINT)       → 毛笔晕染水墨
- * 2. 张开手掌轻按 (PALM)     → 激起水波、绽放荷花、惊起飞鸟 (步步生莲)
- * 3. 挥手拂袖 (WIND_WAVE)    → 顺挥手方向吹散重画
+ * MediaPipe HandLandmarker gesture suite for 《水墨画卷 · 步步生莲》:
+ * 1. 单指滑动 (POINT)       → 绘墨 / 写意墨竹 / 寒梅点红
+ * 2. 张开手掌轻按 (PALM)     → 激起水波、绽放荷花、惊起飞鸟
+ * 3. 握拳聚气松手 (FIST)     → 墨气旋聚，松开绽放「并蒂双莲」
+ * 4. 双指比耶 (PEACE ✌️)    → 凌空切换笔意（毛笔水墨 ↔ 写意墨竹 ↔ 寒梅点红）
+ * 5. 挥手拂袖 (WIND_WAVE)    → 触发清风/烟雨/墨云重画
  */
 
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
@@ -13,16 +14,20 @@ export const INK_GESTURES = {
   NONE: 'NONE',
   POINT: 'POINT',
   OPEN_PALM: 'OPEN_PALM',
+  FIST: 'FIST',
+  PEACE: 'PEACE',
   WIND_WAVE: 'WIND_WAVE',
   RELAXED: 'RELAXED',
 };
 
 export const INK_GESTURE_META = {
-  [INK_GESTURES.NONE]: { label: '静候入画', hint: '伸出单指绘墨 · 张掌轻按生莲 · 挥手清风重画' },
+  [INK_GESTURES.NONE]: { label: '静候入画', hint: '单指执笔 · 张掌生莲 · 握拳聚气 · 比耶换笔 · 挥手重画' },
   [INK_GESTURES.POINT]: { label: '单指执笔', hint: '缓滑积墨晕染 · 疾扫飞白成锋' },
   [INK_GESTURES.OPEN_PALM]: { label: '张掌生莲', hint: '掌心稍停轻按 · 波起莲开惊鸟' },
-  [INK_GESTURES.WIND_WAVE]: { label: '拂袖清风', hint: '一阵清风吹散画卷 · 素纸待续' },
-  [INK_GESTURES.RELAXED]: { label: '悬腕观画', hint: '单指滑墨 · 张掌生莲 · 挥手重画' },
+  [INK_GESTURES.FIST]: { label: '握拳聚气', hint: '聚气充盈后松掌 · 绽放并蒂双莲' },
+  [INK_GESTURES.PEACE]: { label: '比耶换笔', hint: '切换毛笔水墨 · 写意墨竹 · 寒梅点红' },
+  [INK_GESTURES.WIND_WAVE]: { label: '拂袖重画', hint: '清风烟雨拂过画卷 · 素纸待续' },
+  [INK_GESTURES.RELAXED]: { label: '悬腕观画', hint: '单指执笔 · 张掌生莲 · 握拳开并蒂莲' },
 };
 
 const HAND_CONNECTIONS = [
@@ -55,29 +60,36 @@ export class InkGestureEngine {
     this.rafId = null;
     this.lastVideoTime = -1;
 
-    // Adaptive smoothed screen coordinates (0..1 normalized)
     this.smoothIndexX = 0.5;
     this.smoothIndexY = 0.5;
     this.smoothPalmX = 0.5;
     this.smoothPalmY = 0.5;
     this.hasSmoothPos = false;
 
-    // Brush stroke state
     this.isBrushing = false;
     this.pointLostFrames = 0;
 
-    // Open-palm gentle press bloom state (步步生莲)
+    // Open-palm gentle press bloom state
     this.palmHoldTime = 0;
-    this.palmPressDuration = 0.32; // seconds of steady open palm to bloom
-    this.palmAnchorX = -1;
-    this.palmAnchorY = -1;
+    this.palmPressDuration = 0.32;
     this.palmBaseScale = 0;
     this.lastBloomTime = 0;
     this.lastBloomX = -1;
     this.lastBloomY = -1;
 
-    // Wave / sweep detection history
-    this.palmHistory = []; // { x, y, t }
+    // Fist qi-gather → Twin Lotus state (握拳聚气开并蒂双莲)
+    this.fistHoldTime = 0;
+    this.fistChargeDuration = 0.68;
+    this.fistLastX = 0;
+    this.fistLastY = 0;
+    this.lastTwinTime = 0;
+
+    // Peace sign brush-style switch state (比耶切换墨/竹/梅)
+    this.peaceHoldTime = 0;
+    this.lastPeaceSwitchTime = 0;
+
+    // Wave detection history
+    this.palmHistory = [];
     this.lastWaveTime = 0;
 
     this.currentGesture = INK_GESTURES.NONE;
@@ -124,7 +136,6 @@ export class InkGestureEngine {
         minTrackingConfidence: 0.5,
       });
     } catch {
-      // Fallback to CPU if WebGL/GPU delegate is unavailable
       this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
         baseOptions: { ...baseOptions, delegate: 'CPU' },
         runningMode: 'VIDEO',
@@ -196,6 +207,8 @@ export class InkGestureEngine {
     }
     this._endBrushIfNeeded();
     this._resetPalmHold();
+    this.fistHoldTime = 0;
+    this.peaceHoldTime = 0;
     this.palmHistory = [];
     this.hasSmoothPos = false;
     this._setGesture(INK_GESTURES.NONE);
@@ -246,6 +259,8 @@ export class InkGestureEngine {
     if (landmarksList.length === 0) {
       this._endBrushIfNeeded();
       this._resetPalmHold();
+      this.fistHoldTime = 0;
+      this.peaceHoldTime = 0;
       this.palmHistory = [];
       this.hasSmoothPos = false;
       this._setGesture(INK_GESTURES.NONE);
@@ -263,13 +278,11 @@ export class InkGestureEngine {
       y: (lm[0].y + lm[5].y + lm[9].y + lm[13].y + lm[17].y) / 5,
     };
 
-    // Mirror horizontally so moving hand right moves right on the scroll
     const rawIdxX = 1 - indexTip.x;
     const rawIdxY = indexTip.y;
     const rawPalmX = 1 - palmCenter.x;
     const rawPalmY = palmCenter.y;
 
-    // Velocity-adaptive smoothing: steady when slow, snappy when sweeping fast
     if (!this.hasSmoothPos) {
       this.smoothIndexX = rawIdxX;
       this.smoothIndexY = rawIdxY;
@@ -288,7 +301,6 @@ export class InkGestureEngine {
       this.smoothPalmY += (rawPalmY - this.smoothPalmY) * palmAlpha;
     }
 
-    // Finger extension analysis (scale-normalized to palm size)
     const palmScale = Math.max(0.06, dist2D(wrist, lm[9]));
     const indexExt = this._isFingerExtended(lm, 8, 6, 5, wrist, 1.15);
     const middleExt = this._isFingerExtended(lm, 12, 10, 9, wrist, 1.14);
@@ -304,9 +316,32 @@ export class InkGestureEngine {
       (thumbExt ? 1 : 0);
 
     const isPoint = indexExt && !middleExt && !ringExt && !pinkyExt;
+    const isPeace = indexExt && middleExt && !ringExt && !pinkyExt;
+    const isFist = !indexExt && !middleExt && !ringExt && !pinkyExt;
     const isOpenPalm = indexExt && middleExt && ringExt && (pinkyExt || extendedCount >= 4);
 
-    // Record palm motion history for wave detection (when palm is open / mostly open)
+    const mapCoord = (v) => Math.max(0.01, Math.min(0.99, (v - 0.06) / 0.88));
+    const screenW = window.innerWidth;
+    const screenH = window.innerHeight;
+    const px = mapCoord(this.smoothPalmX) * screenW;
+    const py = mapCoord(this.smoothPalmY) * screenH;
+
+    // Release from charged Fist → Bloom rare Twin Lotus (握拳聚气松手开并蒂双莲!)
+    if (!isFist && this.fistHoldTime >= this.fistChargeDuration * 0.55) {
+      const bx = this.fistLastX || px;
+      const by = this.fistLastY || py;
+      this.fistHoldTime = 0;
+      if (now - this.lastTwinTime > 1200) {
+        this.lastTwinTime = now;
+        this.lastBloomTime = now + 450; // prevent immediate extra single lotus
+        this._resetPalmHold();
+        if (this.callbacks.onTwinLotusBloom) {
+          this.callbacks.onTwinLotusBloom(bx, by);
+        }
+        return;
+      }
+    }
+
     if (isOpenPalm) {
       this.palmHistory.push({ x: rawPalmX, y: rawPalmY, t: now });
       const cutoff = now - 520;
@@ -314,18 +349,19 @@ export class InkGestureEngine {
         this.palmHistory.shift();
       }
     } else if (this.palmHistory.length > 0) {
-      // Decay history quickly when not open palm
       if (now - this.palmHistory[this.palmHistory.length - 1].t > 180) {
         this.palmHistory = [];
       }
     }
 
-    // 1. Check WIND_WAVE (brisk hand wave or swift horizontal sweep with open palm)
+    // 1. Check WIND_WAVE (brisk horizontal hand wave)
     if (isOpenPalm && now - this.lastWaveTime > 2200) {
       const waveDir = this._detectWaveDirection(now);
       if (waveDir !== 0) {
         this.lastWaveTime = now;
         this.palmHistory = [];
+        this.fistHoldTime = 0;
+        this.peaceHoldTime = 0;
         this._endBrushIfNeeded();
         this._resetPalmHold();
         this._setGesture(INK_GESTURES.WIND_WAVE);
@@ -336,17 +372,56 @@ export class InkGestureEngine {
       }
     }
 
-    // Keep WIND_WAVE badge briefly visible after trigger
     if (now - this.lastWaveTime < 1200) {
       return;
     }
 
-    // Map slightly padded webcam area (0.06..0.94) to full viewport (0..1) so corners are easy to reach
-    const mapCoord = (v) => Math.max(0.01, Math.min(0.99, (v - 0.06) / 0.88));
-    const screenW = window.innerWidth;
-    const screenH = window.innerHeight;
+    // 2. Fist Qi-Gather (握拳聚气蓄力)
+    if (isFist) {
+      this._endBrushIfNeeded();
+      this._resetPalmHold();
+      this.peaceHoldTime = 0;
+      this._setGesture(INK_GESTURES.FIST);
 
-    // 2. Single-finger calligraphy brush (单指滑动绘墨)
+      if (now - this.lastTwinTime > 1100) {
+        this.fistHoldTime = Math.min(this.fistChargeDuration * 1.2, this.fistHoldTime + dt);
+        this.fistLastX = px;
+        this.fistLastY = py;
+        const charge = Math.min(1, this.fistHoldTime / this.fistChargeDuration);
+        if (this.callbacks.onFistCharge) {
+          this.callbacks.onFistCharge(px, py, charge);
+        }
+      }
+      return;
+    } else {
+      this.fistHoldTime = Math.max(0, this.fistHoldTime - dt * 3);
+    }
+
+    // 3. Peace Sign (比耶 ✌️ → switch ink / bamboo / plum brush!)
+    if (isPeace) {
+      this._endBrushIfNeeded();
+      this._resetPalmHold();
+      this._setGesture(INK_GESTURES.PEACE);
+
+      if (now - this.lastPeaceSwitchTime > 1350) {
+        this.peaceHoldTime += dt;
+        if (this.peaceHoldTime >= 0.32) {
+          this.peaceHoldTime = 0;
+          this.lastPeaceSwitchTime = now;
+          if (this.callbacks.onCycleBrushStyle) {
+            this.callbacks.onCycleBrushStyle();
+          }
+        }
+      }
+      if (this.callbacks.onHover) {
+        this.callbacks.onHover(px, py);
+      }
+      return;
+    } else {
+      this.peaceHoldTime = 0;
+    }
+
+    // 4. Single-finger calligraphy brush (单指绘墨 / 墨竹 / 寒梅)
     if (isPoint) {
       this.pointLostFrames = 0;
       this._resetPalmHold();
@@ -363,7 +438,6 @@ export class InkGestureEngine {
       }
       return;
     } else if (this.isBrushing) {
-      // Small 2-frame debounce prevents broken ink lines on tiny landmark jitters
       this.pointLostFrames++;
       if (this.pointLostFrames > 2) {
         this._endBrushIfNeeded();
@@ -372,20 +446,16 @@ export class InkGestureEngine {
       }
     }
 
-    // 3. Open palm gentle press → bloom lotus + water ripples + startled birds (步步生莲)
+    // 5. Open palm gentle press → bloom lotus (张掌轻按步步生莲)
     if (isOpenPalm) {
       this._setGesture(INK_GESTURES.OPEN_PALM);
-      const px = mapCoord(this.smoothPalmX) * screenW;
-      const py = mapCoord(this.smoothPalmY) * screenH;
 
-      // Measure current palm lateral speed (to distinguish gentle press from waving!)
       const recent = this.palmHistory.length >= 2 ? this.palmHistory[this.palmHistory.length - 2] : null;
       const lateralSpeed = recent
         ? Math.hypot(rawPalmX - recent.x, rawPalmY - recent.y) /
           Math.max(0.016, (now - recent.t) / 1000)
         : 0;
 
-      // Check whether we moved far enough from the previous bloom or waited past cooldown
       const distFromLastBloom =
         this.lastBloomX < 0
           ? 999
@@ -397,11 +467,8 @@ export class InkGestureEngine {
 
       if (lateralSpeed < 0.52 && canBloomHere) {
         if (this.palmHoldTime === 0) {
-          this.palmAnchorX = px;
-          this.palmAnchorY = py;
           this.palmBaseScale = palmScale;
         }
-        // Pressing palm slightly closer to camera accelerates bloom naturally!
         const pushBoost = palmScale > this.palmBaseScale * 1.07 ? 1.85 : 1.0;
         this.palmHoldTime += dt * pushBoost;
 
@@ -428,14 +495,11 @@ export class InkGestureEngine {
       return;
     }
 
-    // 4. Relaxed / neutral hand hovering
+    // 6. Neutral / relaxed hovering
     this._resetPalmHold();
     this._setGesture(INK_GESTURES.RELAXED);
     if (this.callbacks.onHover) {
-      this.callbacks.onHover(
-        mapCoord(this.smoothPalmX) * screenW,
-        mapCoord(this.smoothPalmY) * screenH
-      );
+      this.callbacks.onHover(px, py);
     }
   }
 
@@ -446,10 +510,6 @@ export class InkGestureEngine {
     return tipDist > pipDist * ratio && tipDist > mcpDist * 1.24;
   }
 
-  /**
-   * Detects a clear open-hand wave or swift horizontal sweep to blow clear the scroll.
-   * Returns +1 (left→right), -1 (right→left), or 0 (no wave).
-   */
   _detectWaveDirection(now) {
     const hist = this.palmHistory;
     if (hist.length < 5) return 0;
@@ -495,14 +555,12 @@ export class InkGestureEngine {
     const elapsedSec = Math.max(0.05, (now - hist[0].t) / 1000);
     const horizDominance = totalAbsDx > totalAbsDy * 1.45;
 
-    // Pattern A: Brisk single wide horizontal sweep ("拂袖一挥")
     const swiftSweep =
       horizDominance &&
       Math.abs(netDx) > 0.31 &&
       Math.abs(peakVelX) > 1.35 &&
       elapsedSec < 0.48;
 
-    // Pattern B: Clear back-and-forth hand wave ("轻挥散去")
     const backAndForthWave =
       horizDominance &&
       directionChanges >= 1 &&
@@ -510,12 +568,8 @@ export class InkGestureEngine {
       spanX > 0.16 &&
       Math.abs(peakVelX) > 1.05;
 
-    if (swiftSweep) {
-      return netDx >= 0 ? 1 : -1;
-    }
-    if (backAndForthWave) {
-      return peakVelDir || 1;
-    }
+    if (swiftSweep) return netDx >= 0 ? 1 : -1;
+    if (backAndForthWave) return peakVelDir || 1;
     return 0;
   }
 
@@ -533,9 +587,6 @@ export class InkGestureEngine {
     this.palmHoldTime = 0;
   }
 
-  /**
-   * Renders a minimalist ink-scroll styled hand skeleton on the small corner preview canvas.
-   */
   _drawPreviewOverlay(landmarksList) {
     if (!this.ctx || !this.canvas) return;
     const w = this.canvas.width;
@@ -560,7 +611,6 @@ export class InkGestureEngine {
       ctx.stroke();
     }
 
-    // Highlight index fingertip in subtle cinnabar-rouge & other joints in ivory ink
     for (let i = 0; i < lm.length; i++) {
       const p = lm[i];
       const isTip = i === 8;

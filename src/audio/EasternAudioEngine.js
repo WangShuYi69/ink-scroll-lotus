@@ -2,14 +2,13 @@
  * EasternAudioEngine.js
  * Procedural Web Audio API Eastern soundscape (东方雅乐声景):
  * - Guqin / Guzheng pentatonic harmonics (古琴泛音 — 宫商角徵羽)
- * - Acoustic pond water drop (清脆水滴)
- * - Whisper-soft brush gliding on raw Xuan rice paper (纸笔沙沙微韵)
- * - Distant misty startled bird call (远鸟轻鸣)
- * - Directional clear breeze & bamboo wind-chime (清风拂袖)
- * Zero external audio assets required; respects browser autoplay policy gracefully.
+ * - Twin Lotus rolling 5-note Guqin arpeggio (并蒂莲清越琶音)
+ * - Acoustic pond water drop & subtle ambient Jiangnan drizzle (池面水滴与烟雨细声)
+ * - Whisper-soft brush gliding on raw Xuan paper (纸笔沙沙微韵)
+ * - Distant misty startled bird calls (远鸟轻鸣)
+ * - Clear transitions: Breeze whoosh / Rain shower wash / Deep mountain cloud gong
  */
 
-// D-major Chinese pentatonic frequencies (宫商角徵羽: D4, E4, F#4, A4, B4, D5, E5, F#5, A5)
 const PENTATONIC = [
   293.66, 329.63, 369.99, 440.0, 493.88,
   587.33, 659.25, 739.99, 880.0, 987.77,
@@ -26,6 +25,12 @@ export class EasternAudioEngine {
     this.brushFilter = null;
     this.brushGain = null;
     this.brushDecayTimer = null;
+
+    // Ambient Jiangnan rain loop
+    this.rainSource = null;
+    this.rainGain = null;
+    this.rainEnabled = false;
+    this.rainPlinkTimer = null;
 
     this.muted = false;
     this.initialized = false;
@@ -49,12 +54,15 @@ export class EasternAudioEngine {
       this.masterGain.gain.value = this.muted ? 0 : 0.72;
       this.masterGain.connect(this.ctx.destination);
 
-      // Build warm atmospheric stereo pond/hall delay reverb
       this._setupReverb();
       this._createNoiseBuffer();
       this._setupBrushWhisper();
+      this._setupAmbientRain();
 
       this.initialized = true;
+      if (this.rainEnabled) {
+        this.setRainAmbient(true);
+      }
     } catch {
       this.initialized = false;
     }
@@ -89,7 +97,7 @@ export class EasternAudioEngine {
 
     delayL.connect(dampL);
     dampL.connect(fbL);
-    fbL.connect(delayR); // gentle cross-feedback stereo shimmer
+    fbL.connect(delayR);
 
     delayR.connect(dampR);
     dampR.connect(fbR);
@@ -109,7 +117,6 @@ export class EasternAudioEngine {
     const len = ctx.sampleRate * 2;
     const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    // Warm pink-tinted noise
     let b0 = 0, b1 = 0, b2 = 0;
     for (let i = 0; i < len; i++) {
       const white = Math.random() * 2 - 1;
@@ -145,6 +152,60 @@ export class EasternAudioEngine {
     this.brushGain = gain;
   }
 
+  _setupAmbientRain() {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 620;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 3400;
+
+    const gain = ctx.createGain();
+    gain.gain.value = 0.0001;
+
+    src.connect(hp);
+    hp.connect(lp);
+    lp.connect(gain);
+    gain.connect(this.masterGain);
+    src.start();
+
+    this.rainSource = src;
+    this.rainGain = gain;
+  }
+
+  /**
+   * Soft continuous Jiangnan misty rain ambience + occasional quiet pond droplets.
+   */
+  setRainAmbient(enabled) {
+    this.rainEnabled = Boolean(enabled);
+    if (this.rainPlinkTimer) {
+      clearInterval(this.rainPlinkTimer);
+      this.rainPlinkTimer = null;
+    }
+
+    if (this.initialized && this.ctx && this.rainGain) {
+      const now = this.ctx.currentTime;
+      this.rainGain.gain.cancelScheduledValues(now);
+      this.rainGain.gain.setTargetAtTime(this.rainEnabled ? 0.036 : 0.0001, now, 0.35);
+
+      if (this.rainEnabled) {
+        this.rainPlinkTimer = setInterval(() => {
+          if (!this.muted && this.rainEnabled && this.ctx && this.ctx.state === 'running') {
+            if (Math.random() < 0.62) {
+              this._playWaterDrop(this.ctx.currentTime, 0.045, 760 + Math.random() * 440);
+            }
+          }
+        }, 560);
+      }
+    }
+  }
+
   setMuted(muted) {
     this.muted = Boolean(muted);
     if (this.masterGain && this.ctx) {
@@ -158,18 +219,16 @@ export class EasternAudioEngine {
     return this.muted;
   }
 
-  /**
-   * Subtle tactile paper-bristle whisper modulated by brush velocity.
-   */
-  pulseBrush(speed = 0.2) {
+  pulseBrush(speed = 0.2, style = 'ink') {
     if (this.muted) return;
     this.ensureStarted();
     if (!this.ctx || !this.brushGain) return;
 
     const now = this.ctx.currentTime;
     const s = Math.min(1, speed / 1.4);
+    const baseFreq = style === 'bamboo' ? 1150 : style === 'plum' ? 1480 : 920;
     const targetGain = 0.012 + s * 0.036;
-    const targetFreq = 920 + s * 1650;
+    const targetFreq = baseFreq + s * 1650;
 
     this.brushFilter.frequency.setTargetAtTime(targetFreq, now, 0.05);
     this.brushGain.gain.setTargetAtTime(targetGain, now, 0.04);
@@ -182,21 +241,14 @@ export class EasternAudioEngine {
     }, 95);
   }
 
-  /**
-   * Plays a serene acoustic water drop + Guqin pentatonic harmonic + distant bird call.
-   */
   playLotusBloom(birdCount = 2) {
     if (this.muted) return;
     this.ensureStarted();
     if (!this.ctx) return;
 
     const now = this.ctx.currentTime;
-
-    // 1. Acoustic water droplet (清脆池面水滴)
     this._playWaterDrop(now);
 
-    // 2. Guqin / Guzheng harmonic pluck (古琴清越泛音)
-    // Pick a melodically pleasant step from previous pentatonic note
     const stepChoices = [-2, -1, 1, 2, 3];
     const step = stepChoices[Math.floor(Math.random() * stepChoices.length)];
     this.lastNoteIndex = Math.max(
@@ -206,13 +258,11 @@ export class EasternAudioEngine {
     const primaryFreq = PENTATONIC[this.lastNoteIndex];
     this._playGuqinPluck(primaryFreq, now + 0.04, 0.24, 2.4);
 
-    // Gentle fifth or octave grace harmonic 140ms later
     if (Math.random() < 0.7) {
       const graceIdx = Math.min(PENTATONIC.length - 1, this.lastNoteIndex + 2);
       this._playGuqinPluck(PENTATONIC[graceIdx], now + 0.19, 0.12, 2.1);
     }
 
-    // 3. Soft distant bird call ~0.35s later when birds take wing
     if (birdCount > 0) {
       this._playDistantBird(now + 0.34);
       if (birdCount >= 2 && Math.random() < 0.55) {
@@ -221,18 +271,51 @@ export class EasternAudioEngine {
     }
   }
 
-  _playWaterDrop(time) {
+  /**
+   * Celebratory cascading 5-note Guqin arpeggio for Twin Lotus (并蒂双莲古琴琶音).
+   */
+  playTwinLotusBloom() {
+    if (this.muted) return;
+    this.ensureStarted();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    this._playWaterDrop(now, 0.2, 420);
+    this._playWaterDrop(now + 0.09, 0.12, 620);
+
+    const arpeggio = [293.66, 369.99, 440.0, 587.33, 739.99, 880.0];
+    arpeggio.forEach((freq, idx) => {
+      this._playGuqinPluck(freq, now + 0.04 + idx * 0.085, 0.19 - idx * 0.015, 2.9);
+    });
+
+    this._playDistantBird(now + 0.36, 1.0);
+    this._playDistantBird(now + 0.62, 1.16);
+    this._playDistantBird(now + 0.88, 0.94);
+  }
+
+  /**
+   * Subtle crystalline Guqin harmonic when inscribing a poem or changing seal/theme.
+   */
+  playPoeticChime(high = false) {
+    if (this.muted) return;
+    this.ensureStarted();
+    if (!this.ctx) return;
+    const freq = high ? 739.99 : 587.33;
+    this._playGuqinPluck(freq, this.ctx.currentTime, 0.13, 1.85);
+  }
+
+  _playWaterDrop(time, vol = 0.16, baseOverride = null) {
     const ctx = this.ctx;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
 
-    const base = 460 + Math.random() * 140;
+    const base = baseOverride ?? 460 + Math.random() * 140;
     osc.frequency.setValueAtTime(base, time);
     osc.frequency.exponentialRampToValueAtTime(base * 2.45, time + 0.068);
 
     gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.linearRampToValueAtTime(0.16, time + 0.008);
+    gain.gain.linearRampToValueAtTime(vol, time + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.14);
 
     osc.connect(gain);
@@ -246,7 +329,6 @@ export class EasternAudioEngine {
   _playGuqinPluck(freq, time, volume = 0.22, duration = 2.3) {
     const ctx = this.ctx;
 
-    // Fundamental warm string + crystalline 2nd & 3rd harmonics
     const harmonics = [
       { mult: 1, type: 'triangle', amp: 0.68, decay: duration },
       { mult: 2, type: 'sine', amp: 0.26, decay: duration * 0.72 },
@@ -256,7 +338,10 @@ export class EasternAudioEngine {
     const bodyFilter = ctx.createBiquadFilter();
     bodyFilter.type = 'lowpass';
     bodyFilter.frequency.setValueAtTime(Math.min(4800, freq * 6.5), time);
-    bodyFilter.frequency.exponentialRampToValueAtTime(Math.max(520, freq * 1.4), time + duration * 0.65);
+    bodyFilter.frequency.exponentialRampToValueAtTime(
+      Math.max(520, freq * 1.4),
+      time + duration * 0.65
+    );
 
     const outGain = ctx.createGain();
     outGain.gain.setValueAtTime(volume, time);
@@ -270,7 +355,6 @@ export class EasternAudioEngine {
       const g = ctx.createGain();
       osc.type = h.type;
 
-      // Subtle classical Guqin initial micro-glide (上滑吟音)
       const targetF = freq * h.mult;
       osc.frequency.setValueAtTime(targetF * 0.988, time);
       osc.frequency.exponentialRampToValueAtTime(targetF, time + 0.055);
@@ -293,7 +377,6 @@ export class EasternAudioEngine {
     osc.type = 'sine';
 
     const f0 = (1950 + Math.random() * 320) * pitchScale;
-    // Graceful two-syllable misty swallow/egret call
     osc.frequency.setValueAtTime(f0, time);
     osc.frequency.exponentialRampToValueAtTime(f0 * 1.24, time + 0.055);
     osc.frequency.exponentialRampToValueAtTime(f0 * 0.92, time + 0.14);
@@ -303,39 +386,74 @@ export class EasternAudioEngine {
     gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.17);
 
     osc.connect(gain);
-    gain.connect(this.reverbSend); // Mostly reverb so it feels distant across the mist!
+    gain.connect(this.reverbSend);
     osc.start(time);
     osc.stop(time + 0.2);
   }
 
   /**
-   * Plays a stereo-sweeping clear breeze with airy pentatonic bamboo wind-chimes (清风吹散).
+   * Plays bespoke audio for the 3 clear transitions: 'wind' (清风), 'rain' (雨洗), 'cloud' (云卷).
    */
-  playWindClear(direction = 1) {
+  playWindClear(direction = 1, mode = 'wind') {
     if (this.muted) return;
     this.ensureStarted();
     if (!this.ctx || !this.noiseBuffer) return;
 
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    const dur = 2.05;
+    const dur = 2.15;
 
-    // 1. Resonant sweeping wind gust
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     src.loop = true;
 
     const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.Q.value = 2.6;
-    filter.frequency.setValueAtTime(320, now);
-    filter.frequency.exponentialRampToValueAtTime(1180, now + 0.65);
-    filter.frequency.exponentialRampToValueAtTime(280, now + dur);
-
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.24, now + 0.35);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    if (mode === 'rain') {
+      // Silky rushing Jiangnan rain shower + sparkling scattered droplets
+      filter.type = 'bandpass';
+      filter.Q.value = 0.85;
+      filter.frequency.setValueAtTime(1600, now);
+      filter.frequency.linearRampToValueAtTime(2400, now + 0.8);
+      filter.frequency.linearRampToValueAtTime(1100, now + dur);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.18, now + 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      for (let i = 0; i < 6; i++) {
+        this._playWaterDrop(now + 0.15 + i * 0.22, 0.09, 520 + Math.random() * 520);
+      }
+    } else if (mode === 'cloud') {
+      // Deep mountain mist wind + serene distant low bronze chime
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(220, now);
+      filter.frequency.exponentialRampToValueAtTime(520, now + 0.85);
+      filter.frequency.exponentialRampToValueAtTime(180, now + dur);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.26, now + 0.55);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      this._playGuqinPluck(293.66, now + 0.14, 0.2, 2.8);
+      this._playGuqinPluck(440.0, now + 0.42, 0.12, 2.4);
+    } else {
+      // Clear stereo-sweeping breeze + high pentatonic wind chimes
+      filter.type = 'bandpass';
+      filter.Q.value = 2.6;
+      filter.frequency.setValueAtTime(320, now);
+      filter.frequency.exponentialRampToValueAtTime(1180, now + 0.65);
+      filter.frequency.exponentialRampToValueAtTime(280, now + dur);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.24, now + 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      [880.0, 739.99, 587.33].forEach((f, idx) => {
+        this._playGuqinPluck(f, now + 0.12 + idx * 0.16, 0.085, 1.9);
+      });
+    }
 
     src.connect(filter);
     filter.connect(gain);
@@ -355,11 +473,5 @@ export class EasternAudioEngine {
 
     src.start(now);
     src.stop(now + dur + 0.05);
-
-    // 2. Three ethereal descending wind-chime harmonics riding the breeze
-    const chimeNotes = [880.0, 739.99, 587.33];
-    chimeNotes.forEach((f, idx) => {
-      this._playGuqinPluck(f, now + 0.12 + idx * 0.16, 0.085, 1.9);
-    });
   }
 }

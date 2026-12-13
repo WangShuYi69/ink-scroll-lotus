@@ -1,12 +1,11 @@
 /**
  * LotusSystem.js
- * Eastern Ink Lotus & Water Ripple system (步步生莲 · 水波扩散).
- * - Multi-ring organic ink-wash water ripples with subtle harmonic perturbation
- * - Expressive Song-style lotus pads (淡青绿与墨色交融荷叶) with radiating ink veins
- * - Tiered boneless/xieyi lotus blooms (浅胭脂水红晕染花瓣 + 淡泥金花蕊莲蓬)
- * - Tilted half-open companion buds & delicate ink water-grass accents
- * - Persistent scroll retention with gentle pond sway + sprite caching for silky 60fps
- * - Exposes exact petals & leaf particles when WindSystem blows the scroll clear!
+ * Eastern Ink Lotus & Water Ripple system (步步生莲 · 并蒂双莲 · 水波扩散).
+ * - Multi-ring organic ink-wash water ripples
+ * - Smooth scalloped watercolor celadon lotus pads with radiating ink veins
+ * - Tiered boneless/xieyi lotus blooms (浅胭脂水红晕染 + 淡泥金花蕊莲蓬)
+ * - Rare Twin Lotus (并蒂双莲) triggered by fist/long-press qi gathering!
+ * - Dual Day (白昼生宣) & Night (月夜青墨微光荷莲) luminous palette adaptation
  */
 
 function easeOutCubic(t) {
@@ -25,6 +24,18 @@ export class LotusSystem {
     this.ripples = [];
     this.lotuses = [];
     this.time = 0;
+    this.theme = 'day';
+  }
+
+  setTheme(theme) {
+    const next = theme === 'night' ? 'night' : 'day';
+    if (this.theme !== next) {
+      this.theme = next;
+      // Invalidate cached lotus sprites so existing lotuses seamlessly adopt moonlight glow!
+      for (const l of this.lotuses) {
+        l.cachedCanvas = null;
+      }
+    }
   }
 
   hasContent() {
@@ -32,35 +43,39 @@ export class LotusSystem {
   }
 
   /**
-   * Spawns organic water ripples and a bespoke ink-and-rouge lotus composition at (x, y).
+   * Spawns organic water ripples and a bespoke ink-and-rouge lotus at (x, y).
    */
   spawnLotus(x, y, options = {}) {
     const scale = options.scale ?? 0.78 + Math.random() * 0.44;
-    const baseRotation = Math.random() * Math.PI * 2;
+    const baseRotation = options.baseRotation ?? Math.random() * Math.PI * 2;
+    const isTwinMember = Boolean(options.isTwinMember);
 
-    // 1. Spawn 3~4 staggered concentric organic water ripples (水波扩散)
-    const rippleCount = 3 + (Math.random() > 0.45 ? 1 : 0);
-    for (let i = 0; i < rippleCount; i++) {
-      this.ripples.push({
-        x,
-        y,
-        age: -i * 0.24,
-        duration: 2.35 + i * 0.45,
-        startRadius: 10 + i * 5,
-        maxRadius: (95 + i * 44) * scale,
-        lineWidth: 2.1 - i * 0.35,
-        alpha: 0.34 - i * 0.06,
-        phase: Math.random() * Math.PI * 2,
-        wobbleFreq: 3 + Math.floor(Math.random() * 3),
-        wobbleAmp: 0.028 + Math.random() * 0.022,
-        inkTint: i === 0 ? [52, 68, 66] : [76, 92, 88],
-      });
+    // 1. Concentric organic water ripples (unless suppressed for second member of a twin pair)
+    if (!options.skipRipples) {
+      const rippleCount = options.rippleCount ?? (3 + (Math.random() > 0.45 ? 1 : 0));
+      for (let i = 0; i < rippleCount; i++) {
+        this.ripples.push({
+          x,
+          y,
+          age: -i * 0.22,
+          duration: 2.35 + i * 0.45,
+          startRadius: 10 + i * 5,
+          maxRadius: (95 + i * 44) * scale * (options.rippleBoost ?? 1),
+          lineWidth: 2.1 - i * 0.3,
+          alpha: (0.34 - i * 0.055) * (options.rippleBoost ? 1.15 : 1),
+          phase: Math.random() * Math.PI * 2,
+          wobbleFreq: 3 + Math.floor(Math.random() * 3),
+          wobbleAmp: 0.028 + Math.random() * 0.022,
+          inkTint: i === 0 ? [52, 68, 66] : [76, 92, 88],
+          goldenShimmer: Boolean(options.goldenShimmer && i === 0),
+        });
+      }
     }
 
-    // 2. Compose 1~3 asymmetric ink & celadon lotus pads (泼墨青绿荷叶)
-    const padCount = 2 + (Math.random() > 0.45 ? 1 : 0);
+    // 2. Asymmetric ink & celadon lotus pads
+    const padCount = options.padCount ?? (2 + (Math.random() > 0.45 ? 1 : 0));
     const pads = [];
-    const mainPadAngle = Math.random() * Math.PI * 2;
+    const mainPadAngle = options.mainPadAngle ?? Math.random() * Math.PI * 2;
     for (let i = 0; i < padCount; i++) {
       const a =
         mainPadAngle +
@@ -69,10 +84,8 @@ export class LotusSystem {
       const dist = (26 + Math.random() * 34) * scale * (i === 0 ? 0.85 : 1.15);
       const radius =
         (i === 0 ? 44 + Math.random() * 18 : 26 + Math.random() * 20) * scale;
-      // Precompute organic wavy edge lobes
       const lobes = [];
-      const lobeCount = 16;
-      for (let k = 0; k < lobeCount; k++) {
+      for (let k = 0; k < 16; k++) {
         lobes.push(0.9 + Math.sin(k * 2.1 + i) * 0.06 + Math.random() * 0.08);
       }
       pads.push({
@@ -80,9 +93,7 @@ export class LotusSystem {
         oy: Math.sin(a) * dist,
         radius,
         rotation: Math.random() * Math.PI * 2,
-        notchAngle: Math.random() * Math.PI * 2,
         delay: 0.05 + i * 0.14,
-        // Balanced Song-style mineral celadon green mixed with soft ink
         celadonMix: 0.45 + Math.random() * 0.35,
         inkDepth: 0.52 + Math.random() * 0.3,
         veinCount: 7 + Math.floor(Math.random() * 4),
@@ -90,33 +101,31 @@ export class LotusSystem {
       });
     }
 
-    // 3. Compose 3-tier layered lotus petals (浅胭脂写意荷花)
+    // 3. Tiered boneless lotus petals
+    const extraFull = isTwinMember ? 1 : 0;
     const tiers = [
-      // Outer layer (外瓣)
       {
-        count: 7 + Math.floor(Math.random() * 2),
+        count: 7 + extraFull + Math.floor(Math.random() * 2),
         length: 44 * scale,
         width: 17.5 * scale,
-        delayBase: 0.24,
-        rougeTip: 0.56,
+        delayBase: 0.22,
+        rougeTip: isTwinMember ? 0.68 : 0.56,
         tiltOffset: baseRotation,
       },
-      // Middle layer (中瓣)
       {
-        count: 6 + Math.floor(Math.random() * 2),
+        count: 6 + extraFull + Math.floor(Math.random() * 2),
         length: 34 * scale,
         width: 14.5 * scale,
-        delayBase: 0.42,
-        rougeTip: 0.72,
+        delayBase: 0.4,
+        rougeTip: isTwinMember ? 0.82 : 0.72,
         tiltOffset: baseRotation + 0.32,
       },
-      // Inner layer (内瓣)
       {
-        count: 5 + Math.floor(Math.random() * 2),
+        count: 5 + extraFull + Math.floor(Math.random() * 2),
         length: 23 * scale,
         width: 11 * scale,
-        delayBase: 0.58,
-        rougeTip: 0.84,
+        delayBase: 0.56,
+        rougeTip: isTwinMember ? 0.92 : 0.84,
         tiltOffset: baseRotation + 0.65,
       },
     ];
@@ -140,10 +149,11 @@ export class LotusSystem {
       }
     });
 
-    // 4. Optional companion half-open lotus bud on a slender ink stem (含苞斜逸)
+    // 4. Companion half-open lotus bud on slender ink stem
     let bud = null;
-    if (Math.random() < 0.72) {
-      const budAngle = mainPadAngle + Math.PI + (Math.random() - 0.5) * 1.1;
+    if (options.forceBud || Math.random() < 0.72) {
+      const budAngle =
+        options.budAngle ?? mainPadAngle + Math.PI + (Math.random() - 0.5) * 1.1;
       const budDist = (56 + Math.random() * 26) * scale;
       bud = {
         ox: Math.cos(budAngle) * budDist,
@@ -156,7 +166,7 @@ export class LotusSystem {
       };
     }
 
-    // 5. Delicate ink water-grass & tiny floating duckweed accents (浮萍水草)
+    // 5. Delicate ink water-grass & floating duckweed accents
     const grasses = [];
     const grassCount = 2 + Math.floor(Math.random() * 3);
     const grassBaseAngle = mainPadAngle + Math.PI * 0.65;
@@ -190,15 +200,14 @@ export class LotusSystem {
       });
     }
 
-    // Compute sprite bounds for caching once bloomed
-    const spriteRadius = Math.ceil(118 * scale);
+    const spriteRadius = Math.ceil(124 * scale);
 
     const lotus = {
       x,
       y,
       scale,
       age: 0,
-      bloomDuration: 1.65,
+      bloomDuration: 1.75,
       swayPhase: Math.random() * Math.PI * 2,
       swaySpeed: 0.65 + Math.random() * 0.35,
       pads,
@@ -210,45 +219,62 @@ export class LotusSystem {
       cachedCanvas: null,
       windAlpha: 1,
       windDismissed: false,
+      goldenAura: isTwinMember,
+      twinStemTo: options.twinStemTo || null,
     };
 
     this.lotuses.push(lotus);
-
-    // Keep memory crisp if someone blooms 60+ lotuses in one epic scroll
-    if (this.lotuses.length > 64) {
+    if (this.lotuses.length > 68) {
       this.lotuses.shift();
     }
-
     return lotus;
   }
 
   /**
-   * Spawns a gentle standalone water ripple (e.g. when hovering/starting).
+   * Spawns a rare, luminous Twin Lotus composition (并蒂双莲) triggered by qi-gather release!
    */
-  spawnGentleRipple(x, y, maxRadius = 68) {
-    this.ripples.push({
-      x,
-      y,
-      age: 0,
-      duration: 1.45,
-      startRadius: 6,
-      maxRadius,
-      lineWidth: 1.4,
-      alpha: 0.24,
-      phase: Math.random() * Math.PI * 2,
-      wobbleFreq: 4,
-      wobbleAmp: 0.025,
-      inkTint: [64, 78, 76],
+  spawnTwinLotus(x, y) {
+    const axis = (Math.random() - 0.5) * 0.75; // gentle diagonal pairing
+    const sep = 34;
+    const ax = x - Math.cos(axis) * sep;
+    const ay = y - Math.sin(axis) * sep * 0.75;
+    const bx = x + Math.cos(axis) * sep;
+    const by = y + Math.sin(axis) * sep * 0.75;
+
+    // Shared twin stem root slightly beneath center
+    const rootX = x;
+    const rootY = y + 48;
+
+    const first = this.spawnLotus(ax, ay, {
+      scale: 1.18,
+      isTwinMember: true,
+      rippleCount: 5,
+      rippleBoost: 1.38,
+      goldenShimmer: true,
+      padCount: 3,
+      mainPadAngle: axis + Math.PI * 0.85,
+      forceBud: true,
+      budAngle: axis - 1.1,
+      twinStemTo: { dx: rootX - ax, dy: rootY - ay },
     });
+
+    const second = this.spawnLotus(bx, by, {
+      scale: 1.02,
+      isTwinMember: true,
+      skipRipples: true,
+      padCount: 2,
+      mainPadAngle: axis - Math.PI * 0.25,
+      forceBud: true,
+      budAngle: axis + 0.55,
+      twinStemTo: { dx: rootX - bx, dy: rootY - by },
+    });
+
+    return [first, second];
   }
 
-  /**
-   * Extracts actual petal & leaf scatter specs for the WindSystem (清风落英).
-   */
   extractWindPetals() {
     const detached = [];
     for (const lotus of this.lotuses) {
-      // Every lotus sheds its own rouge petals
       for (const p of lotus.petals) {
         if (Math.random() > 0.72) continue;
         const dist = p.length * 0.45;
@@ -262,7 +288,6 @@ export class LotusSystem {
           isLeafFlecks: false,
         });
       }
-      // Plus a few celadon/ink mist flecks from lotus pads
       for (const pad of lotus.pads) {
         for (let k = 0; k < 3; k++) {
           const a = Math.random() * Math.PI * 2;
@@ -282,9 +307,6 @@ export class LotusSystem {
     return detached;
   }
 
-  /**
-   * Smoothly sweeps lotuses away behind the wind front during wind-clear.
-   */
   applyWindFront(frontX, direction, featherWidth) {
     for (const lotus of this.lotuses) {
       const rel = direction >= 0 ? frontX - lotus.x : lotus.x - frontX;
@@ -298,6 +320,18 @@ export class LotusSystem {
     }
   }
 
+  /**
+   * Uniformly fades all lotuses away during the rain-wash or cloud-roll transitions.
+   */
+  setUniformFade(alpha) {
+    for (const lotus of this.lotuses) {
+      lotus.windAlpha = Math.max(0, Math.min(1, alpha));
+      if (lotus.windAlpha <= 0.01) {
+        lotus.windDismissed = true;
+      }
+    }
+  }
+
   clearAll() {
     this.lotuses = [];
     this.ripples = [];
@@ -306,7 +340,6 @@ export class LotusSystem {
   update(dt) {
     this.time += dt;
 
-    // Update water ripples
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       const r = this.ripples[i];
       r.age += dt;
@@ -315,7 +348,6 @@ export class LotusSystem {
       }
     }
 
-    // Update lotuses & cache finished lotuses onto crisp mini canvases
     for (let i = this.lotuses.length - 1; i >= 0; i--) {
       const lotus = this.lotuses[i];
       if (lotus.windDismissed) {
@@ -344,10 +376,8 @@ export class LotusSystem {
   }
 
   render(ctx) {
-    // 1. Render water ripples underneath lotuses (水波荡漾)
     this._renderRipples(ctx);
 
-    // 2. Render every lotus with gentle water breathing sway
     for (const lotus of this.lotuses) {
       if (lotus.windAlpha <= 0.01) continue;
 
@@ -375,6 +405,7 @@ export class LotusSystem {
   }
 
   _renderRipples(ctx) {
+    const isNight = this.theme === 'night';
     for (const r of this.ripples) {
       if (r.age < 0) continue;
       const p = r.age / r.duration;
@@ -386,11 +417,10 @@ export class LotusSystem {
 
       if (alpha < 0.005) continue;
 
-      const [cr, cg, cb] = r.inkTint;
+      const [cr, cg, cb] = isNight ? [174, 212, 220] : r.inkTint;
       ctx.save();
       ctx.translate(r.x, r.y);
 
-      // Soft outer ink-water halo
       ctx.beginPath();
       const segs = 56;
       for (let i = 0; i <= segs; i++) {
@@ -406,16 +436,23 @@ export class LotusSystem {
       }
       ctx.closePath();
 
-      ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${alpha * 0.42})`;
-      ctx.lineWidth = r.lineWidth * 2.6 * (1 - p * 0.35);
-      ctx.stroke();
+      if (r.goldenShimmer) {
+        ctx.strokeStyle = `rgba(226, 184, 96, ${alpha * 0.85})`;
+        ctx.lineWidth = r.lineWidth * 2.2 * (1 - p * 0.3);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${alpha * 0.42})`;
+        ctx.lineWidth = r.lineWidth * 2.6 * (1 - p * 0.35);
+        ctx.stroke();
+      }
 
-      ctx.strokeStyle = `rgba(${cr - 8}, ${cg - 6}, ${cb - 6}, ${alpha})`;
+      ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${alpha})`;
       ctx.lineWidth = Math.max(0.6, r.lineWidth * (1 - p * 0.45));
       ctx.stroke();
 
-      // Whisper-light pale inner water crest
-      ctx.strokeStyle = `rgba(252, 249, 242, ${alpha * 0.55})`;
+      ctx.strokeStyle = isNight
+        ? `rgba(224, 242, 246, ${alpha * 0.55})`
+        : `rgba(252, 249, 242, ${alpha * 0.55})`;
       ctx.lineWidth = 0.9;
       ctx.stroke();
 
@@ -424,21 +461,49 @@ export class LotusSystem {
   }
 
   _drawLotusGeometry(ctx, lotus, age) {
-    // 1. Subtle water grasses & duckweeds
+    const isNight = this.theme === 'night';
+
+    // 0. Intertwined twin stem root if part of 并蒂双莲
+    if (lotus.twinStemTo) {
+      const sp = easeOutCubic(age / 0.75);
+      if (sp > 0.01) {
+        ctx.save();
+        ctx.strokeStyle = isNight
+          ? `rgba(116, 162, 146, ${0.62 * sp})`
+          : `rgba(48, 66, 56, ${0.58 * sp})`;
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(
+          lotus.twinStemTo.dx * 0.25,
+          lotus.twinStemTo.dy * 0.65,
+          lotus.twinStemTo.dx * sp,
+          lotus.twinStemTo.dy * sp
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 1. Water grasses & duckweed
     for (const g of lotus.grasses) {
       const gp = easeOutCubic((age - g.delay) / 0.65);
       if (gp <= 0.01) continue;
       ctx.save();
-      ctx.strokeStyle = `rgba(54, 70, 62, ${0.32 * gp})`;
+      ctx.strokeStyle = isNight
+        ? `rgba(116, 166, 148, ${0.42 * gp})`
+        : `rgba(54, 70, 62, ${0.32 * gp})`;
       ctx.lineWidth = g.width;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(g.sx, g.sy);
-      const mx = g.sx + (g.cx - g.sx) * gp;
-      const my = g.sy + (g.cy - g.sy) * gp;
-      const ex = g.sx + (g.ex - g.sx) * gp;
-      const ey = g.sy + (g.ey - g.sy) * gp;
-      ctx.quadraticCurveTo(mx, my, ex, ey);
+      ctx.quadraticCurveTo(
+        g.sx + (g.cx - g.sx) * gp,
+        g.sy + (g.cy - g.sy) * gp,
+        g.sx + (g.ex - g.sx) * gp,
+        g.sy + (g.ey - g.sy) * gp
+      );
       ctx.stroke();
       ctx.restore();
     }
@@ -449,7 +514,9 @@ export class LotusSystem {
         ctx.save();
         ctx.translate(dw.ox, dw.oy);
         ctx.rotate(dw.rot);
-        ctx.fillStyle = `rgba(82, 108, 92, ${0.36 * dwP})`;
+        ctx.fillStyle = isNight
+          ? `rgba(122, 174, 152, ${0.46 * dwP})`
+          : `rgba(82, 108, 92, ${0.36 * dwP})`;
         ctx.beginPath();
         ctx.ellipse(0, 0, dw.rx * dwP, dw.ry * dwP, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -457,78 +524,82 @@ export class LotusSystem {
       }
     }
 
-    // 2. Expressive ink + celadon lotus pads (泼墨淡青绿荷叶)
+    // 2. Smooth scalloped watercolor lotus pads
     for (const pad of lotus.pads) {
       const pp = easeOutCubic((age - pad.delay) / 0.85);
       if (pp <= 0.01) continue;
-      this._drawLotusPad(ctx, pad, pp);
+      this._drawLotusPad(ctx, pad, pp, isNight);
     }
 
-    // 3. Companion tilted bud on ink stem (含苞花蕾)
+    // 3. Companion tilted bud
     if (lotus.bud) {
       const bp = easeOutCubic((age - lotus.bud.delay) / 0.85);
       if (bp > 0.01) {
-        this._drawCompanionBud(ctx, lotus.bud, bp);
+        this._drawCompanionBud(ctx, lotus.bud, bp, isNight);
       }
     }
 
-    // 4. Soft ink water shadow directly under main flower
+    // 4. Flower shadow or moonlight/golden aura beneath bloom
     const flowerBaseP = easeOutCubic((age - 0.18) / 0.75);
     if (flowerBaseP > 0.01) {
-      const shR = 36 * lotus.scale * flowerBaseP;
-      const shGrad = ctx.createRadialGradient(2, 3, 2, 2, 3, shR);
-      shGrad.addColorStop(0, `rgba(46, 54, 50, ${0.18 * flowerBaseP})`);
-      shGrad.addColorStop(0.6, `rgba(60, 74, 68, ${0.07 * flowerBaseP})`);
-      shGrad.addColorStop(1, 'rgba(60, 74, 68, 0)');
+      const shR = (lotus.goldenAura ? 56 : 42) * lotus.scale * flowerBaseP;
+      const shGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, shR);
+      if (lotus.goldenAura) {
+        shGrad.addColorStop(0, `rgba(240, 202, 114, ${(isNight ? 0.34 : 0.22) * flowerBaseP})`);
+        shGrad.addColorStop(0.55, `rgba(226, 174, 118, ${(isNight ? 0.14 : 0.08) * flowerBaseP})`);
+        shGrad.addColorStop(1, 'rgba(226, 174, 118, 0)');
+      } else if (isNight) {
+        shGrad.addColorStop(0, `rgba(210, 232, 236, ${0.22 * flowerBaseP})`);
+        shGrad.addColorStop(0.6, `rgba(140, 186, 194, ${0.08 * flowerBaseP})`);
+        shGrad.addColorStop(1, 'rgba(140, 186, 194, 0)');
+      } else {
+        shGrad.addColorStop(0, `rgba(46, 54, 50, ${0.18 * flowerBaseP})`);
+        shGrad.addColorStop(0.6, `rgba(60, 74, 68, ${0.07 * flowerBaseP})`);
+        shGrad.addColorStop(1, 'rgba(60, 74, 68, 0)');
+      }
       ctx.fillStyle = shGrad;
       ctx.beginPath();
-      ctx.arc(2, 3, shR, 0, Math.PI * 2);
+      ctx.arc(0, 0, shR, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 5. Tiered lotus petals: outer → middle → inner (逐层舒展)
+    // 5. Tiered lotus petals
     for (const petal of lotus.petals) {
       const p = (age - petal.delay) / 0.78;
       if (p <= 0) continue;
       const open = easeOutBackSoft(Math.min(1, p));
-      this._drawLotusPetal(ctx, petal, open);
+      this._drawLotusPetal(ctx, petal, open, isNight);
     }
 
-    // 6. Golden-ochre seedpod & delicate stamens (淡泥金莲蓬花蕊)
+    // 6. Golden seedpod & stamens
     const coreP = easeOutCubic((age - 0.56) / 0.65);
     if (coreP > 0.01) {
-      this._drawLotusCore(ctx, lotus.scale, coreP);
+      this._drawLotusCore(ctx, lotus.scale, coreP, isNight);
     }
   }
 
-  _drawLotusPad(ctx, pad, progress) {
+  _drawLotusPad(ctx, pad, progress, isNight) {
     const r = pad.radius * (0.28 + 0.72 * progress);
     ctx.save();
     ctx.translate(pad.ox, pad.oy);
     ctx.rotate(pad.rotation);
 
-    // Subtle ink soak bleed beneath leaf rim
     const bleedGrad = ctx.createRadialGradient(0, 0, r * 0.35, 0, 0, r * 1.16);
-    bleedGrad.addColorStop(0, 'rgba(72, 96, 84, 0.08)');
-    bleedGrad.addColorStop(0.75, 'rgba(84, 112, 98, 0.06)');
+    bleedGrad.addColorStop(0, isNight ? 'rgba(64, 116, 108, 0.14)' : 'rgba(72, 96, 84, 0.08)');
+    bleedGrad.addColorStop(0.75, isNight ? 'rgba(72, 128, 118, 0.08)' : 'rgba(84, 112, 98, 0.06)');
     bleedGrad.addColorStop(1, 'rgba(84, 112, 98, 0)');
     ctx.fillStyle = bleedGrad;
     ctx.beginPath();
     ctx.arc(0, 0, r * 1.16, 0, Math.PI * 2);
     ctx.fill();
 
-    // Organic notched scalloped lotus leaf silhouette with smooth watercolor curves
+    // Smooth curved scalloped lotus pad
     const lobes = pad.lobes;
     const count = lobes.length;
     const pts = [];
     for (let i = 0; i < count; i++) {
-      const frac = i / count;
-      const angle = frac * Math.PI * 2;
-      // Smooth V-notch cleft around angle 0
-      const distToNotch = Math.min(
-        Math.abs(angle),
-        Math.abs(angle - Math.PI * 2)
-      );
+      const angle = (i / count) * Math.PI * 2;
+      const distToNotch = Math.min(Math.abs(angle), Math.abs(angle - Math.PI * 2));
       let notchFactor = 1;
       if (distToNotch < 0.28) {
         const u = distToNotch / 0.28;
@@ -539,35 +610,40 @@ export class LotusSystem {
     }
 
     ctx.beginPath();
-    const firstMidX = (pts[count - 1].x + pts[0].x) * 0.5;
-    const firstMidY = (pts[count - 1].y + pts[0].y) * 0.5;
-    ctx.moveTo(firstMidX, firstMidY);
+    ctx.moveTo((pts[count - 1].x + pts[0].x) * 0.5, (pts[count - 1].y + pts[0].y) * 0.5);
     for (let i = 0; i < count; i++) {
       const curr = pts[i];
       const next = pts[(i + 1) % count];
-      const midX = (curr.x + next.x) * 0.5;
-      const midY = (curr.y + next.y) * 0.5;
-      ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+      ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
     }
     ctx.closePath();
 
-    // Watercolor blend: charcoal-ink core → mineral celadon green edge (墨青交融)
     const leafGrad = ctx.createRadialGradient(-r * 0.12, -r * 0.1, r * 0.06, 0, 0, r * 1.05);
     const alpha = (0.58 + pad.inkDepth * 0.22) * progress;
-    leafGrad.addColorStop(0, `rgba(44, 58, 52, ${alpha * 0.92})`);
-    leafGrad.addColorStop(0.45, `rgba(74, 102, 88, ${alpha * (0.72 + pad.celadonMix * 0.22)})`);
-    leafGrad.addColorStop(0.84, `rgba(104, 134, 114, ${alpha * 0.62})`);
-    leafGrad.addColorStop(1, `rgba(116, 144, 124, ${alpha * 0.34})`);
+    if (isNight) {
+      leafGrad.addColorStop(0, `rgba(28, 62, 60, ${alpha * 0.94})`);
+      leafGrad.addColorStop(0.5, `rgba(54, 104, 96, ${alpha * 0.84})`);
+      leafGrad.addColorStop(0.86, `rgba(88, 146, 134, ${alpha * 0.68})`);
+      leafGrad.addColorStop(1, `rgba(128, 184, 172, ${alpha * 0.36})`);
+    } else {
+      leafGrad.addColorStop(0, `rgba(44, 58, 52, ${alpha * 0.92})`);
+      leafGrad.addColorStop(0.45, `rgba(74, 102, 88, ${alpha * (0.72 + pad.celadonMix * 0.22)})`);
+      leafGrad.addColorStop(0.84, `rgba(104, 134, 114, ${alpha * 0.62})`);
+      leafGrad.addColorStop(1, `rgba(116, 144, 124, ${alpha * 0.34})`);
+    }
     ctx.fillStyle = leafGrad;
     ctx.fill();
 
-    // Whisper-fine feathered ink wash rim around leaf edge
-    ctx.strokeStyle = `rgba(48, 66, 58, ${0.22 * progress})`;
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = isNight
+      ? `rgba(148, 202, 192, ${0.26 * progress})`
+      : `rgba(48, 66, 58, ${0.22 * progress})`;
+    ctx.lineWidth = 1.05;
     ctx.stroke();
 
-    // Radiating curved lotus leaf veins from umbilical point (叶脉)
-    ctx.strokeStyle = `rgba(34, 44, 40, ${0.28 * progress})`;
+    // Radiating curved lotus veins
+    ctx.strokeStyle = isNight
+      ? `rgba(142, 192, 182, ${0.24 * progress})`
+      : `rgba(34, 44, 40, ${0.28 * progress})`;
     ctx.lineWidth = 0.75;
     for (let v = 0; v < pad.veinCount; v++) {
       const va = 0.35 + (v / pad.veinCount) * (Math.PI * 2 - 0.7);
@@ -584,8 +660,9 @@ export class LotusSystem {
       ctx.stroke();
     }
 
-    // Leaf center navel dot (荷脐)
-    ctx.fillStyle = `rgba(210, 198, 162, ${0.42 * progress})`;
+    ctx.fillStyle = isNight
+      ? `rgba(218, 232, 202, ${0.46 * progress})`
+      : `rgba(210, 198, 162, ${0.42 * progress})`;
     ctx.beginPath();
     ctx.arc(0, 0, Math.max(1.5, r * 0.055), 0, Math.PI * 2);
     ctx.fill();
@@ -593,7 +670,7 @@ export class LotusSystem {
     ctx.restore();
   }
 
-  _drawLotusPetal(ctx, petal, open) {
+  _drawLotusPetal(ctx, petal, open, isNight) {
     const len = petal.length * (0.35 + 0.65 * Math.min(1.06, open));
     const halfW = petal.width * 0.5 * (0.55 + 0.45 * Math.min(1.04, open));
     const curveShift = petal.curve * halfW * 1.4;
@@ -602,7 +679,6 @@ export class LotusSystem {
     ctx.save();
     ctx.rotate(petal.angle);
 
-    // Pointed organic lotus petal shape (荷瓣尖逸)
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.bezierCurveTo(
@@ -623,29 +699,44 @@ export class LotusSystem {
     );
     ctx.closePath();
 
-    // Boneless watercolor wash: Xuan white base → soft rouge pink tip (浅胭脂晕染)
     const grad = ctx.createLinearGradient(0, 0, len, 0);
     const rInt = petal.rougeIntensity;
-    grad.addColorStop(0, `rgba(252, 248, 240, ${0.92 * opacity})`);
-    grad.addColorStop(0.48, `rgba(249, 236, 232, ${0.88 * opacity})`);
-    grad.addColorStop(
-      0.8,
-      `rgba(226, ${Math.round(148 - rInt * 24)}, ${Math.round(154 - rInt * 22)}, ${(0.64 + rInt * 0.26) * opacity})`
-    );
-    grad.addColorStop(
-      1,
-      `rgba(198, ${Math.round(92 - rInt * 14)}, ${Math.round(104 - rInt * 14)}, ${(0.76 + rInt * 0.18) * opacity})`
-    );
+    if (isNight) {
+      // Luminous moonlit pearl-white petal blushing softly at tip
+      grad.addColorStop(0, `rgba(246, 248, 246, ${0.94 * opacity})`);
+      grad.addColorStop(0.5, `rgba(244, 224, 228, ${0.88 * opacity})`);
+      grad.addColorStop(
+        0.82,
+        `rgba(234, ${Math.round(156 - rInt * 22)}, ${Math.round(168 - rInt * 18)}, ${(0.72 + rInt * 0.22) * opacity})`
+      );
+      grad.addColorStop(
+        1,
+        `rgba(222, ${Math.round(112 - rInt * 14)}, ${Math.round(126 - rInt * 12)}, ${(0.84 + rInt * 0.14) * opacity})`
+      );
+    } else {
+      grad.addColorStop(0, `rgba(252, 248, 240, ${0.92 * opacity})`);
+      grad.addColorStop(0.48, `rgba(249, 236, 232, ${0.88 * opacity})`);
+      grad.addColorStop(
+        0.8,
+        `rgba(226, ${Math.round(148 - rInt * 24)}, ${Math.round(154 - rInt * 22)}, ${(0.64 + rInt * 0.26) * opacity})`
+      );
+      grad.addColorStop(
+        1,
+        `rgba(198, ${Math.round(92 - rInt * 14)}, ${Math.round(104 - rInt * 14)}, ${(0.76 + rInt * 0.18) * opacity})`
+      );
+    }
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Ultra-delicate Song gongbi-xieyi petal contour & central fine veins
-    ctx.strokeStyle = `rgba(164, 96, 102, ${0.24 * opacity})`;
+    ctx.strokeStyle = isNight
+      ? `rgba(232, 186, 194, ${0.32 * opacity})`
+      : `rgba(164, 96, 102, ${0.24 * opacity})`;
     ctx.lineWidth = 0.75;
     ctx.stroke();
 
-    // 3 faint longitudinal petal veins
-    ctx.strokeStyle = `rgba(182, 114, 118, ${0.14 * opacity})`;
+    ctx.strokeStyle = isNight
+      ? `rgba(224, 152, 162, ${0.18 * opacity})`
+      : `rgba(182, 114, 118, ${0.14 * opacity})`;
     ctx.lineWidth = 0.5;
     for (let v = -1; v <= 1; v++) {
       ctx.beginPath();
@@ -662,21 +753,19 @@ export class LotusSystem {
     ctx.restore();
   }
 
-  _drawLotusCore(ctx, scale, p) {
+  _drawLotusCore(ctx, scale, p, isNight) {
     const r = 8.2 * scale * p;
     ctx.save();
 
-    // Warm mud-gold / gamboge lotus seedpod (淡泥金莲蓬)
     const coreGrad = ctx.createRadialGradient(-r * 0.2, -r * 0.2, 1, 0, 0, r);
-    coreGrad.addColorStop(0, `rgba(232, 194, 108, ${0.95 * p})`);
-    coreGrad.addColorStop(0.7, `rgba(198, 152, 68, ${0.88 * p})`);
-    coreGrad.addColorStop(1, `rgba(148, 112, 54, ${0.72 * p})`);
+    coreGrad.addColorStop(0, `rgba(246, 214, 124, ${(isNight ? 0.98 : 0.95) * p})`);
+    coreGrad.addColorStop(0.7, `rgba(208, 162, 74, ${0.9 * p})`);
+    coreGrad.addColorStop(1, `rgba(154, 116, 56, ${0.74 * p})`);
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle lotus seed dimples
     ctx.fillStyle = `rgba(116, 86, 42, ${0.46 * p})`;
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
@@ -685,7 +774,6 @@ export class LotusSystem {
       ctx.fill();
     }
 
-    // Radiating golden stamens (细密花蕊)
     const stamenCount = 16;
     for (let i = 0; i < stamenCount; i++) {
       const a = (i / stamenCount) * Math.PI * 2 + 0.15;
@@ -695,7 +783,7 @@ export class LotusSystem {
       const ex = Math.cos(a) * len;
       const ey = Math.sin(a) * len;
 
-      ctx.strokeStyle = `rgba(208, 162, 74, ${0.58 * p})`;
+      ctx.strokeStyle = `rgba(234, 188, 92, ${(isNight ? 0.72 : 0.58) * p})`;
       ctx.lineWidth = 0.7;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
@@ -704,8 +792,8 @@ export class LotusSystem {
 
       ctx.fillStyle =
         i % 3 === 0
-          ? `rgba(146, 94, 48, ${0.72 * p})`
-          : `rgba(224, 174, 72, ${0.85 * p})`;
+          ? `rgba(164, 108, 54, ${0.76 * p})`
+          : `rgba(244, 198, 92, ${0.9 * p})`;
       ctx.beginPath();
       ctx.arc(ex, ey, 1.15 * scale, 0, Math.PI * 2);
       ctx.fill();
@@ -714,11 +802,11 @@ export class LotusSystem {
     ctx.restore();
   }
 
-  _drawCompanionBud(ctx, bud, p) {
+  _drawCompanionBud(ctx, bud, p, isNight) {
     ctx.save();
-
-    // Slender ink stem curving out from lotus cluster
-    ctx.strokeStyle = `rgba(54, 72, 62, ${0.48 * p})`;
+    ctx.strokeStyle = isNight
+      ? `rgba(114, 162, 146, ${0.56 * p})`
+      : `rgba(54, 72, 62, ${0.48 * p})`;
     ctx.lineWidth = 1.6;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -726,12 +814,10 @@ export class LotusSystem {
     ctx.quadraticCurveTo(bud.ctrlX * p, bud.ctrlY * p, bud.ox * p, bud.oy * p);
     ctx.stroke();
 
-    // Half-open rouge-tipped bud
     ctx.translate(bud.ox * p, bud.oy * p);
     ctx.rotate(bud.angle);
     const sz = bud.size * p;
 
-    // 3 overlapping snug bud petals
     [-0.24, 0.24, 0].forEach((rot, idx) => {
       ctx.save();
       ctx.rotate(rot);
@@ -744,10 +830,10 @@ export class LotusSystem {
       ctx.closePath();
 
       const g = ctx.createLinearGradient(0, 0, len, 0);
-      g.addColorStop(0, `rgba(116, 140, 114, ${0.75 * p})`);
-      g.addColorStop(0.28, `rgba(249, 240, 232, ${0.9 * p})`);
-      g.addColorStop(0.75, `rgba(216, 118, 126, ${0.82 * p})`);
-      g.addColorStop(1, `rgba(186, 74, 86, ${0.88 * p})`);
+      g.addColorStop(0, `rgba(116, 148, 126, ${0.78 * p})`);
+      g.addColorStop(0.28, `rgba(249, 240, 232, ${0.92 * p})`);
+      g.addColorStop(0.75, `rgba(224, 126, 134, ${0.84 * p})`);
+      g.addColorStop(1, `rgba(202, 84, 96, ${0.9 * p})`);
       ctx.fillStyle = g;
       ctx.fill();
       ctx.restore();

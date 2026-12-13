@@ -6,7 +6,7 @@
     <title>水墨画卷 · 步步生莲</title>
     <link rel="stylesheet" href="./src/styles/main.css" />
   </head>
-  <body>
+  <body data-theme="day">
     <!-- Full-bleed interactive Xuan rice paper canvas -->
     <canvas id="scroll-canvas" aria-label="水墨画卷步步生莲互动宣纸"></canvas>
 
@@ -15,7 +15,7 @@
       <span class="whisper-dot" aria-hidden="true"></span>
       <div class="whisper-text">
         <span id="whisper-title" class="whisper-title">静候入画</span>
-        <span id="whisper-sub" class="whisper-sub">单指绘墨 · 张掌生莲 · 挥手清风</span>
+        <span id="whisper-sub" class="whisper-sub">单指执笔 · 张掌生莲 · 握拳开并蒂莲</span>
       </div>
     </div>
 
@@ -31,15 +31,69 @@
       </div>
     </aside>
 
+    <!-- Collapsible "雅器微匣" fine-tuning popover above the dock -->
+    <section id="atelier-drawer" class="atelier-drawer hidden" aria-label="画卷雅器微调">
+      <div class="drawer-row">
+        <span class="drawer-label">墨韵浓淡</span>
+        <div class="drawer-pills">
+          <button class="pill-opt" data-ink="deep" type="button">
+            <span class="ink-dot ink-deep"></span>焦墨
+          </button>
+          <button class="pill-opt active" data-ink="balanced" type="button">
+            <span class="ink-dot ink-balanced"></span>润墨
+          </button>
+          <button class="pill-opt" data-ink="mist" type="button">
+            <span class="ink-dot ink-mist"></span>淡烟
+          </button>
+        </div>
+      </div>
+
+      <div class="drawer-row">
+        <span class="drawer-label">重画诗意</span>
+        <div class="drawer-pills">
+          <button class="pill-opt active" data-clear-mode="wind" type="button">一阵清风</button>
+          <button class="pill-opt" data-clear-mode="rain" type="button">烟雨洇洗</button>
+          <button class="pill-opt" data-clear-mode="cloud" type="button">墨云漫卷</button>
+        </div>
+      </div>
+
+      <div class="drawer-row">
+        <span class="drawer-label">朱砂闲章</span>
+        <div class="drawer-pills">
+          <button class="pill-opt active" data-seal="0" type="button">步步生莲</button>
+          <button class="pill-opt" data-seal="1" type="button">清风徐来</button>
+          <button class="pill-opt" data-seal="2" type="button">鱼戏莲间</button>
+          <button class="pill-opt" data-seal="3" type="button">静观自得</button>
+          <button id="btn-decor" class="pill-opt active" type="button">展落款</button>
+        </div>
+      </div>
+
+      <div class="drawer-row">
+        <span class="drawer-label">池中生灵</span>
+        <div class="drawer-pills">
+          <button id="btn-koi" class="pill-opt active" type="button">墨池锦鲤</button>
+          <button id="btn-dragonfly" class="pill-opt active" type="button">点水蜻蜓</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Minimalist bottom floating calligraphy dock -->
     <nav id="control-dock" class="control-dock hidden" aria-label="画卷工具栏">
-      <!-- Mouse / touch interaction mode -->
-      <div class="dock-group" role="group" aria-label="交互模式">
-        <button id="mode-smart" class="dock-btn active" type="button" title="拖动滑行绘墨，轻点处绽放荷花">
-          <span class="btn-glyph">笔</span>
-          <span class="btn-label">墨莲</span>
+      <!-- Brush & Lotus Modes (墨 / 竹 / 梅 / 莲) -->
+      <div class="dock-group" role="group" aria-label="笔意与生莲">
+        <button id="mode-ink" class="dock-btn active" data-tool="ink" type="button" title="毛笔水墨：拖动绘墨，轻点生莲，长按开并蒂双莲 (1)">
+          <span class="btn-glyph">墨</span>
+          <span class="btn-label">水墨</span>
         </button>
-        <button id="mode-lotus" class="dock-btn" type="button" title="轻点或慢滑皆步步生莲">
+        <button id="mode-bamboo" class="dock-btn" data-tool="bamboo" type="button" title="写意墨竹：拖动绘竹节翠叶，轻点生莲 (2)">
+          <span class="btn-glyph">竹</span>
+          <span class="btn-label">墨竹</span>
+        </button>
+        <button id="mode-plum" class="dock-btn" data-tool="plum" type="button" title="寒梅点红：拖动绘虬枝红梅，轻点生莲 (3)">
+          <span class="btn-glyph">梅</span>
+          <span class="btn-label">寒梅</span>
+        </button>
+        <button id="mode-lotus" class="dock-btn" data-tool="lotus" type="button" title="步步生莲：点击或滑行皆生荷花，长按开并蒂双莲 (4)">
           <span class="btn-glyph">莲</span>
           <span class="btn-label">步莲</span>
         </button>
@@ -47,37 +101,33 @@
 
       <span class="dock-divider" aria-hidden="true"></span>
 
-      <!-- Ink density presets (焦 / 润 / 淡) -->
-      <div class="dock-group ink-group" role="group" aria-label="墨色浓淡">
-        <button class="ink-dot-btn" data-ink="deep" type="button" title="焦墨">
-          <span class="ink-dot ink-deep"></span>
-          <span class="ink-name">焦</span>
+      <!-- Atmosphere & Poetry (昼夜流萤 / 烟雨 / 题诗) -->
+      <div class="dock-group" role="group" aria-label="气象与题诗">
+        <button id="btn-theme" class="dock-btn" type="button" title="切换白昼生宣与月夜青墨流萤 (N)">
+          <span id="theme-glyph" class="btn-glyph">月</span>
+          <span id="theme-label" class="btn-label">月夜</span>
         </button>
-        <button class="ink-dot-btn active" data-ink="balanced" type="button" title="润墨">
-          <span class="ink-dot ink-balanced"></span>
-          <span class="ink-name">润</span>
+        <button id="btn-rain" class="dock-btn" type="button" title="开关江南烟雨微澜与雨韵 (R)">
+          <span class="btn-glyph">雨</span>
+          <span class="btn-label">烟雨</span>
         </button>
-        <button class="ink-dot-btn" data-ink="mist" type="button" title="淡烟">
-          <span class="ink-dot ink-mist"></span>
-          <span class="ink-name">淡</span>
+        <button id="btn-poem" class="dock-btn" type="button" title="在留白处晕墨题写古诗，再次点击换句 (P)">
+          <span class="btn-glyph">诗</span>
+          <span class="btn-label">题诗</span>
         </button>
       </div>
 
       <span class="dock-divider" aria-hidden="true"></span>
 
-      <!-- Poetic actions -->
+      <!-- Scroll Actions (清风/雨洗/云卷, 留画, 手势, 雅乐, 雅器微匣) -->
       <div class="dock-group" role="group" aria-label="画卷操作">
-        <button id="btn-wind" class="dock-btn" type="button" title="一阵清风吹散重画 (Space)">
-          <span class="btn-glyph">风</span>
-          <span class="btn-label">清风</span>
+        <button id="btn-wind" class="dock-btn" type="button" title="执行当前诗意重画过渡 (Space)">
+          <span id="clear-glyph" class="btn-glyph">风</span>
+          <span id="clear-label" class="btn-label">清风</span>
         </button>
         <button id="btn-save" class="dock-btn" type="button" title="保存当前水墨画卷为高清图片 (S)">
           <span class="btn-glyph">藏</span>
           <span class="btn-label">留画</span>
-        </button>
-        <button id="btn-decor" class="dock-btn active" type="button" title="显隐远山落款与朱砂小印">
-          <span class="btn-glyph">印</span>
-          <span class="btn-label">落款</span>
         </button>
         <button id="btn-camera" class="dock-btn" type="button" title="开启或关闭摄像头手势互动">
           <span class="btn-glyph">手</span>
@@ -86,6 +136,10 @@
         <button id="btn-audio" class="dock-btn active" type="button" title="开关古琴水滴意境雅乐 (M)">
           <span class="btn-glyph">琴</span>
           <span class="btn-label">雅乐</span>
+        </button>
+        <button id="btn-drawer" class="dock-btn" type="button" title="展开雅器微匣：墨色、重画诗意、朱砂闲章与生灵">
+          <span class="btn-glyph">雅</span>
+          <span class="btn-label">雅器</span>
         </button>
       </div>
     </nav>
@@ -101,21 +155,25 @@
             <h1 class="intro-title">步步生莲</h1>
             <span class="intro-seal" aria-hidden="true">水墨</span>
           </div>
-          <p class="intro-subtitle">温润生宣 · 淡墨青绿 · 一念清风</p>
+          <p class="intro-subtitle">温润生宣 · 鱼戏莲间 · 烟雨月夜</p>
         </div>
 
         <ul class="intro-gestures">
           <li>
             <span class="g-tag">单指滑动</span>
-            <span class="g-desc">宛如悬腕执笔，慢积浓墨渗化、疾扫飞白成锋</span>
+            <span class="g-desc">执笔晕染水墨、写意墨竹或寒梅（比耶 ✌️ 换笔）</span>
           </li>
           <li>
             <span class="g-tag">张掌轻按</span>
-            <span class="g-desc">池面水波荡漾，青绿荷叶舒展、胭脂莲开惊鸟</span>
+            <span class="g-desc">波起生莲、惊起远鸟，引锦鲤游曳、蜻蜓驻苞</span>
+          </li>
+          <li>
+            <span class="g-tag">握拳聚气</span>
+            <span class="g-desc">墨气旋聚，松手绽放并蒂双莲（鼠标长按亦可）</span>
           </li>
           <li>
             <span class="g-tag">拂袖轻挥</span>
-            <span class="g-desc">顺势卷起清风，墨韵化烟、落英旋舞归于素白</span>
+            <span class="g-desc">清风吹散、烟雨洇洗或墨云漫卷，素纸待续</span>
           </li>
         </ul>
 
@@ -128,7 +186,7 @@
           </button>
         </div>
 
-        <p class="intro-footnote">鼠标拖动绘墨 · 轻点处生莲 · 随时切换手势或保存高清画卷</p>
+        <p class="intro-footnote">拖动绘墨竹梅 · 轻点生莲 · 长按开并蒂双莲 · 随时切月夜烟雨</p>
       </div>
     </section>
 
